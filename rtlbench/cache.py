@@ -16,6 +16,15 @@ class ResponseCache:
         self._db = sqlite3.connect(path)
         self._db.execute("CREATE TABLE IF NOT EXISTS responses (key TEXT PRIMARY KEY, body TEXT)")
 
+    def close(self) -> None:
+        self._db.close()
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc) -> None:
+        self.close()
+
     @staticmethod
     def key(model: str, system: str, messages: list[dict], sample: int, extra: dict) -> str:
         blob = json.dumps({"m": model, "s": system, "msgs": messages, "i": sample, "x": extra},

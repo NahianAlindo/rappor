@@ -5,6 +5,7 @@ import html
 import json
 from collections import defaultdict
 from dataclasses import dataclass
+from pathlib import Path
 from statistics import mean
 
 from . import stats
@@ -146,26 +147,13 @@ def compare(a: RunSummary, b: RunSummary) -> str:
 
 # ---------------------------------------------------------------- HTML
 
-_CSS = """
-:root{--bg:#fafaf9;--fg:#1c1917;--muted:#78716c;--card:#fff;--line:#e7e5e4;--accent:#2563eb;--good:#16a34a;--bad:#dc2626}
-@media (prefers-color-scheme:dark){:root{--bg:#0c0a09;--fg:#e7e5e4;--muted:#a8a29e;--card:#1c1917;--line:#292524;--accent:#60a5fa;--good:#4ade80;--bad:#f87171}}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.5 system-ui,-apple-system,Segoe UI,sans-serif}
-main{max-width:1100px;margin:0 auto;padding:32px 16px}h1{margin:0 0 4px;font-size:26px}h2{font-size:18px;margin:32px 0 12px}
-.muted{color:var(--muted)}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
-.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px}
-.k{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}.v{font-size:22px;font-weight:600;margin-top:2px}
-.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;background:var(--card);border:1px solid var(--line);border-radius:10px}
-th,td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap;font-variant-numeric:tabular-nums}
-th{font-size:12px;color:var(--muted);font-weight:600}tr:last-child td{border-bottom:0}
-.bar{height:8px;border-radius:4px;background:var(--accent)}.barwrap{background:var(--line);border-radius:4px;width:120px}
-.note{background:var(--card);border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:6px;padding:10px 12px}
-.ok{color:var(--good)}.no{color:var(--bad)}code{font-size:13px}
-"""
+CSS = (Path(__file__).with_name("report.css")).read_text()
 
 
-def _bar(frac: float) -> str:
-    w = max(0.0, min(1.0, frac)) * 100
-    return f'<div class="barwrap"><div class="bar" style="width:{w:.0f}%"></div></div>'
+def _bar(frac: float, higher_is_better: bool = True) -> str:
+    v = max(0.0, min(1.0, frac))
+    opt = 'low="0.34" high="0.67" optimum="1"' if higher_is_better else 'low="0.34" high="0.67" optimum="0"'
+    return f'<meter min="0" max="1" {opt} value="{v:.3f}"></meter>'
 
 
 def html_dashboard(summaries: list[RunSummary]) -> str:
@@ -177,9 +165,10 @@ def html_dashboard(summaries: list[RunSummary]) -> str:
     max_cpp = max((s.cost_per_pass or 0) for s in latest) or 1.0
     best = max(latest, key=lambda s: (s.pass_rate, -(s.cost_per_pass or 1e9)), default=None)
 
-    parts = [f"<!doctype html><html lang='en'><head><meta charset='utf-8'>"
-             f"<meta name='viewport' content='width=device-width,initial-scale=1'>"
-             f"<title>RTL LLM Benchmark</title><style>{_CSS}</style></head><body><main>",
+    parts = ["<!doctype html><html lang='en'><head><meta charset='utf-8'>"
+             "<meta name='viewport' content='width=device-width,initial-scale=1'>"
+             "<title>RTL LLM Benchmark</title><link rel='stylesheet' href='style.css'></head>"
+             "<body><main>",
              "<h1>RTL LLM Benchmark</h1>",
              "<p class='muted'>Functional correctness of LLM-generated Verilog, checked by "
              "simulation, with token cost and latency per task.</p>"]
@@ -203,11 +192,14 @@ def html_dashboard(summaries: list[RunSummary]) -> str:
     for s in sorted(latest, key=lambda s: -s.pass_rate):
         lo, hi = s.pass_ci
         cpp = s.cost_per_pass or 0
+        mock_tag = " <span class=muted>(mock)</span>" if s.config.get("provider") == "mock" else ""
         parts.append(
-            f"<tr><td><b>{e(s.experiment)}</b>{' <span class=muted>(mock)</span>' if s.config.get('provider') == 'mock' else ''}</td><td>{e(' → '.join(s.config.get('models', [])))}</td>"
+            f"<tr><td><b>{e(s.experiment)}</b>{mock_tag}</td>"
+            f"<td>{e(' → '.join(s.config.get('models', [])))}</td>"
             f"<td>{s.pass_rate:.1%}</td><td>{_bar(s.pass_rate)}</td><td>{lo:.0%}–{hi:.0%}</td>"
             f"<td>{s.pass_at_1:.1%}</td><td>{_usd(s.cost_per_task)}</td><td>{_usd(s.cost_per_pass)}</td>"
-            f"<td>{_bar(cpp / max_cpp)}</td><td>{s.latency_p50:.2f}s</td><td>{s.avg_steps:.2f}</td>"
+            f"<td>{_bar(cpp / max_cpp, higher_is_better=False)}</td>"
+            f"<td>{s.latency_p50:.2f}s</td><td>{s.avg_steps:.2f}</td>"
             f"<td>{s.cache_hit_rate:.0%}</td></tr>")
     parts.append("</table></div>")
 

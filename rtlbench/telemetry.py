@@ -63,6 +63,15 @@ class Telemetry:
         self.db.row_factory = sqlite3.Row
         self.db.executescript(SCHEMA)
 
+    def close(self) -> None:
+        self.db.close()
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc) -> None:
+        self.close()
+
     def start_run(self, experiment: str, config: dict) -> str:
         run_id = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S-") + uuid.uuid4().hex[:6]
         self.db.execute("INSERT INTO runs VALUES (?, ?, ?, ?, ?)",

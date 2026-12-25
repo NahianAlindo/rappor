@@ -31,7 +31,7 @@ class Experiment:
     extra: dict = field(default_factory=dict)
 
     @classmethod
-    def from_yaml(cls, path: Path) -> "Experiment":
+    def from_yaml(cls, path: Path) -> Experiment:
         data = yaml.safe_load(path.read_text())
         known = set(cls.__dataclass_fields__)
         extra = {k: v for k, v in data.items() if k not in known}
@@ -57,6 +57,15 @@ def run_experiment(exp: Experiment, tasks_root: Path, db_path: Path,
     provider = provider or build_provider(exp, tasks)
     cache = ResponseCache(cache_path) if (exp.response_cache and cache_path) else None
     tel = Telemetry(db_path)
+    try:
+        return _run(exp, tasks, provider, cache, tel, log)
+    finally:
+        tel.close()
+        if cache:
+            cache.close()
+
+
+def _run(exp: Experiment, tasks: list[Task], provider, cache, tel: Telemetry, log) -> str:
     run_id = tel.start_run(exp.name, exp.config())
     system = prompts.system_prompt(exp.prompt)
     cache_extra = {"provider": exp.provider, "effort": exp.effort, "seed": exp.seed}

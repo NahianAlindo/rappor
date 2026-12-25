@@ -9,7 +9,8 @@ def _run(tmp_path, **kw):
     exp = Experiment(name=kw.pop("name", "t"), provider="mock", response_cache=False, **kw)
     db = tmp_path / "t.db"
     rid = run_experiment(exp, TASKS, db, log=lambda *_: None)
-    return report.summarize(Telemetry(db), rid)
+    with Telemetry(db) as tel:
+        return report.summarize(tel, rid)
 
 
 @needs_sim
@@ -41,6 +42,6 @@ def test_response_cache_avoids_cost(tmp_path):
     db, cache = tmp_path / "t.db", tmp_path / "cache.db"
     first = run_experiment(exp, TASKS, db, cache, log=lambda *_: None)
     second = run_experiment(exp, TASKS, db, cache, log=lambda *_: None)
-    tel = Telemetry(db)
-    assert report.summarize(tel, first).total_cost > 0
-    assert report.summarize(tel, second).total_cost == 0
+    with Telemetry(db) as tel:
+        assert report.summarize(tel, first).total_cost > 0
+        assert report.summarize(tel, second).total_cost == 0

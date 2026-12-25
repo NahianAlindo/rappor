@@ -31,12 +31,17 @@ def cmd_run(args) -> int:
         print(f"[{exp.name}] models={exp.models} samples={exp.samples} repair={exp.repair_rounds}")
         run_id = run_experiment(exp, args.tasks, args.db,
                                 None if args.no_cache else args.cache)
-        print(report.markdown(report.summarize(Telemetry(args.db), run_id)))
+        with Telemetry(args.db) as tel:
+            print(report.markdown(report.summarize(tel, run_id)))
     return 0
 
 
 def cmd_report(args) -> int:
-    tel = Telemetry(args.db)
+    with Telemetry(args.db) as tel:
+        return _cmd_report(args, tel)
+
+
+def _cmd_report(args, tel) -> int:
     runs = tel.runs()
     if not runs:
         print("no runs recorded", file=sys.stderr)
@@ -45,6 +50,7 @@ def cmd_report(args) -> int:
     if args.html:
         args.html.parent.mkdir(parents=True, exist_ok=True)
         args.html.write_text(report.html_dashboard(summaries))
+        args.html.with_name("style.css").write_text(report.CSS)
         print(f"wrote {args.html}")
     latest = {s.experiment: s for s in summaries}
     md = "".join(report.markdown(s) + "\n" for s in latest.values())
@@ -56,7 +62,11 @@ def cmd_report(args) -> int:
 
 
 def cmd_compare(args) -> int:
-    tel = Telemetry(args.db)
+    with Telemetry(args.db) as tel:
+        return _cmd_compare(args, tel)
+
+
+def _cmd_compare(args, tel) -> int:
     ids = []
     for name in (args.a, args.b):
         rid = tel.latest_run(name) or name
@@ -66,7 +76,11 @@ def cmd_compare(args) -> int:
 
 
 def cmd_gate(args) -> int:
-    tel = Telemetry(args.db)
+    with Telemetry(args.db) as tel:
+        return _cmd_gate(args, tel)
+
+
+def _cmd_gate(args, tel) -> int:
     rid = tel.latest_run(args.experiment)
     if rid is None:
         print(f"no run for {args.experiment!r}", file=sys.stderr)
