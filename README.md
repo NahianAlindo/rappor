@@ -41,6 +41,7 @@ accuracy.
 sudo apt-get install -y iverilog
 pip install -e ".[dev]"
 
+ruff check rtlbench tests                 # lint
 rtlbench check-tasks                      # every reference design passes its testbench
 pytest -q                                 # unit tests, incl. mutation checks on testbenches
 rtlbench run experiments/mock/*.yaml      # offline run, no API key needed
@@ -67,6 +68,8 @@ rtlbench/
   telemetry.py     SQLite: runs, attempts (per call), outcomes (per task)
   report.py        summaries, comparisons, static HTML report
   stats.py         pass@k, Wilson CI, z-test, bootstrap
+Jenkinsfile        declarative CI pipeline
+ci/                build image + Jenkins-as-code controller
 ```
 
 ## Tasks
@@ -89,9 +92,24 @@ and that a mutated design fails.
 
 ## CI
 
-`.github/workflows/ci.yml` installs Icarus Verilog, runs the tests and the mock
-benchmark, fails if the cascade's pass rate or cost per task regresses, and deploys
-the HTML report to GitHub Pages.
+**Jenkins** (`Jenkinsfile`): a declarative pipeline running in a Docker image
+(`ci/Dockerfile`), with these stages:
+
+- Setup
+- Verify, in parallel: Ruff lint, reference-design checks, and pytest with JUnit
+  and coverage reports
+- Benchmark
+- Gate
+- Report
+
+Builds are parameterized (mock or real provider, thresholds), and the API key
+comes from Jenkins credentials. The report is published per build with HTML
+Publisher, and the telemetry DB is archived. `ci/jenkins/` brings up a
+controller configured entirely as code (JCasC + Job DSL) with
+`docker compose up`; see [ci/jenkins/README.md](ci/jenkins/README.md).
+
+**GitHub Actions** (`.github/workflows/ci.yml`): the same checks on every push,
+plus deployment of the report to GitHub Pages.
 
 The numbers on the live report come from the **mock provider**. It exists to
 exercise the pipeline without API keys, so it shows how the report looks, not how
